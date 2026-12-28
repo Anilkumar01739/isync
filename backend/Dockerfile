@@ -2,15 +2,9 @@
 FROM rust:slim-bookworm AS builder
 WORKDIR /app
 
-# Cache dependencies first
-COPY Cargo.toml Cargo.lock* ./
-RUN mkdir src && echo "fn main() {}" > src/main.rs
-RUN cargo build --release || true
-RUN rm -rf src
-
-# Build actual backend binary (force Cargo to recompile real main.rs)
+COPY Cargo.toml Cargo.lock ./
 COPY src ./src
-RUN rm -f target/release/gk-cinema-backend target/release/deps/gk_cinema_backend* && touch src/main.rs && cargo build --release
+RUN cargo build --release
 
 # Stage 2: Minimal runtime image
 FROM debian:bookworm-slim
