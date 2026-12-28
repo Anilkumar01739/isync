@@ -1,4 +1,4 @@
-# 🎬 GK Cinema
+# 🎬 isync
 
 > **"Your Private Cinema • Watch Together. Feel Together."**
 
