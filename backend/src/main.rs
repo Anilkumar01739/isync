@@ -259,10 +259,10 @@ async fn handle_socket(socket: WebSocket, state: AppState, room_id: String) {
         guard.last_activity_ms = now_ms();
         guard.snapshot_json()
     };
-    if let Ok(text) = serde_json::to_string(&initial_snapshot)
-        && sender.send(Message::Text(text.into())).await.is_err()
-    {
-        return;
+    if let Ok(text) = serde_json::to_string(&initial_snapshot) {
+        if sender.send(Message::Text(text.into())).await.is_err() {
+            return;
+        }
     }
 
     info!(room_id = %room_id, "WebSocket client connected");
@@ -419,13 +419,13 @@ async fn handle_socket(socket: WebSocket, state: AppState, room_id: String) {
                         guard.is_playing = true;
                         guard.playback_updated_at_ms = now;
 
-                        if let Some(video) = event.get("video")
-                            && let Some(map) = guard.room.as_object_mut()
-                        {
-                            map.insert("video".to_string(), video.clone());
-                            map.insert("playbackState".to_string(), json!("playing"));
-                            map.insert("playbackPositionSeconds".to_string(), json!(0.0));
-                            map.insert("updatedAt".to_string(), json!(now));
+                        if let Some(video) = event.get("video") {
+                            if let Some(map) = guard.room.as_object_mut() {
+                                map.insert("video".to_string(), video.clone());
+                                map.insert("playbackState".to_string(), json!("playing"));
+                                map.insert("playbackPositionSeconds".to_string(), json!(0.0));
+                                map.insert("updatedAt".to_string(), json!(now));
+                            }
                         }
 
                         json!({
