@@ -1,9 +1,12 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/cinema_providers.dart';
+import '../../../core/widgets/user_avatar.dart';
 import '../../theater/screens/theater_screen.dart';
 
 class WaitingRoomScreen extends ConsumerStatefulWidget {
@@ -26,64 +29,119 @@ class _WaitingRoomScreenState extends ConsumerState<WaitingRoomScreen> {
   }
 
   void _startMovie() async {
+    HapticFeedback.heavyImpact();
     final service = ref.read(cinemaServiceProvider);
     await service.startMovie(widget.roomId);
   }
 
   void _leaveRoom() async {
+    HapticFeedback.lightImpact();
     final service = ref.read(cinemaServiceProvider);
     await service.leaveRoom(widget.roomId);
     if (mounted) Navigator.of(context).pop();
   }
 
+  void _confirmDeleteRoom() {
+    HapticFeedback.lightImpact();
+    showCupertinoDialog(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('Delete Live Screening?'),
+        content: const Text(
+          'Are you sure you want to end and delete this screening room? All viewers on all devices will be disconnected.',
+        ),
+        actions: [
+          CupertinoDialogAction(
+            child: const Text('Cancel'),
+            onPressed: () => Navigator.of(ctx).pop(),
+          ),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              HapticFeedback.heavyImpact();
+              await ref.read(cinemaServiceProvider).deleteRoom(widget.roomId);
+              if (mounted) Navigator.of(context).pop();
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _sendChat() {
     final text = _chatInputController.text.trim();
     if (text.isEmpty) return;
+    HapticFeedback.selectionClick();
     ref.read(cinemaServiceProvider).sendChatMessage(widget.roomId, text);
     _chatInputController.clear();
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final roomAsync = ref.watch(singleRoomProvider(widget.roomId));
     final chatAsync = ref.watch(roomChatProvider(widget.roomId));
     final currentUser = ref.watch(cinemaServiceProvider).currentUser;
 
     return Scaffold(
+      backgroundColor: GKColors.background,
       appBar: AppBar(
-        title: Text('Waiting Room • ${widget.roomId}'),
+        title: const Text('Screening Room'),
+        leading: IconButton(
+          icon: const Icon(CupertinoIcons.xmark_circle_fill, color: GKColors.textSecondary, size: 24),
+          onPressed: _leaveRoom,
+        ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.share_outlined),
+            tooltip: 'Share Invite',
+            icon: const Icon(CupertinoIcons.share, color: GKColors.accent, size: 20),
             onPressed: () {
-              SharePlus.instance.share(
-                ShareParams(text: '🎬 Join my cinema room: ${widget.roomId} on GK Cinema!'),
-              );
+              final room = roomAsync.value;
+              if (room != null) {
+                SharePlus.instance.share(
+                  ShareParams(
+                    text: room.shareInvitationText,
+                    subject: 'iSync Room Invite: ${room.roomName}',
+                  ),
+                );
+              }
             },
           ),
           IconButton(
-            icon: const Icon(Icons.exit_to_app_rounded, color: AppColors.error),
-            onPressed: _leaveRoom,
+            tooltip: 'Delete Screening',
+            icon: const Icon(CupertinoIcons.trash, color: GKColors.error, size: 20),
+            onPressed: _confirmDeleteRoom,
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: roomAsync.when(
         data: (room) {
           if (room == null || room.status == RoomStatus.ended) {
             return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.error_outline_rounded, size: 48, color: AppColors.error),
-                  const SizedBox(height: 16),
-                  const Text('This room is closed or ended.'),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Back to Home'),
-                  ),
-                ],
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(CupertinoIcons.exclamationmark_circle, size: 48, color: GKColors.error),
+                    const SizedBox(height: 16),
+                    const Text('This screening room has ended.', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white)),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 44,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: GKColors.surfaceElevated,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Back to Home', style: TextStyle(color: Colors.white)),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
           }
@@ -94,7 +152,7 @@ class _WaitingRoomScreenState extends ConsumerState<WaitingRoomScreen> {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted) {
                 Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(builder: (_) => TheaterScreen(roomId: room.roomId)),
+                  CupertinoPageRoute(builder: (_) => TheaterScreen(roomId: room.roomId)),
                 );
               }
             });
@@ -107,181 +165,110 @@ class _WaitingRoomScreenState extends ConsumerState<WaitingRoomScreen> {
               children: [
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Room Code & Status Header
+                        // Movie Presentation Hero Card (iOS Style)
                         Container(
-                          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                           decoration: BoxDecoration(
-                            gradient: AppColors.darkCardGradient,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppColors.primaryRed.withValues(alpha: 0.3)),
+                            color: GKColors.surface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: GKColors.borderSubtle, width: 0.5),
                           ),
                           child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(
-                                room.roomId,
-                                style: theme.textTheme.displayMedium?.copyWith(
-                                  letterSpacing: 6,
-                                  color: AppColors.primaryRed,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                room.roomName,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surfaceLight,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  room.capacity == RoomCapacity.unlimited
-                                      ? 'Capacity: Unlimited'
-                                      : 'Capacity: ${room.capacity.maxCount} Viewers',
-                                  style: const TextStyle(fontSize: 12, color: AppColors.accentGold, fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Viewers Connected Representation (PRD Section 12)
-                        Text('Audience In Waiting Room', style: theme.textTheme.titleSmall?.copyWith(color: AppColors.textSecondary)),
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppColors.borderSubtle),
-                          ),
-                          child: Column(
-                            children: [
-                              Wrap(
-                                alignment: WrapAlignment.center,
-                                spacing: 20,
-                                runSpacing: 16,
-                                children: room.members.map((member) {
-                                  return Column(
+                              ClipRRect(
+                                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                                child: SizedBox(
+                                  height: 120,
+                                  child: Stack(
+                                    fit: StackFit.expand,
                                     children: [
-                                      Stack(
-                                        children: [
-                                          CircleAvatar(
-                                            radius: 26,
-                                            backgroundColor: AppColors.surfaceLight,
-                                            backgroundImage: NetworkImage(member.photoUrl),
-                                            onBackgroundImageError: (_, _) {},
-                                            child: member.photoUrl.isEmpty
-                                                ? Text(member.name[0], style: const TextStyle(color: Colors.white))
-                                                : null,
-                                          ),
-                                          Positioned(
-                                            bottom: 0,
-                                            right: 0,
-                                            child: Container(
-                                              width: 12,
-                                              height: 12,
-                                              decoration: BoxDecoration(
-                                                color: AppColors.success,
-                                                shape: BoxShape.circle,
-                                                border: Border.all(color: AppColors.surface, width: 2),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        member.name.split(' ').first,
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                      Image.network(
+                                        room.video.thumbnail,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, _, _) => Container(color: GKColors.surfaceElevated),
                                       ),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: member.isHost ? AppColors.primaryRed.withValues(alpha: 0.2) : AppColors.surfaceLight,
-                                          borderRadius: BorderRadius.circular(4),
+                                        decoration: const BoxDecoration(
+                                          gradient: LinearGradient(
+                                            colors: [Colors.transparent, Color(0xCC1C1C1E)],
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                          ),
                                         ),
+                                      ),
+                                      Positioned(
+                                        bottom: 12,
+                                        left: 14,
+                                        right: 14,
                                         child: Text(
-                                          member.isHost ? 'Host' : 'Guest',
-                                          style: TextStyle(
-                                            fontSize: 9,
-                                            color: member.isHost ? AppColors.primaryRed : AppColors.textMuted,
-                                            fontWeight: FontWeight.bold,
+                                          room.roomName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.white,
+                                            letterSpacing: -0.4,
                                           ),
                                         ),
                                       ),
                                     ],
-                                  );
-                                }).toList(),
-                              ),
-                              const SizedBox(height: 16),
-                              const Divider(color: AppColors.borderSubtle),
-                              const SizedBox(height: 8),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(Icons.people_alt_rounded, size: 16, color: AppColors.accentGold),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    room.capacity == RoomCapacity.unlimited
-                                        ? '${room.memberCount} viewers connected'
-                                        : '${room.memberCount} of ${room.capacity.maxCount} viewers connected',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-
-                        // Selected Movie Card
-                        Text('Selected Presentation', style: theme.textTheme.titleSmall?.copyWith(color: AppColors.textSecondary)),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: AppColors.borderSubtle),
-                          ),
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: SizedBox(
-                                  width: 90,
-                                  height: 55,
-                                  child: Image.network(
-                                    room.video.thumbnail,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => Container(color: AppColors.surfaceLight),
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Text(
-                                      room.video.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                    GestureDetector(
+                                      onTap: () {
+                                        HapticFeedback.lightImpact();
+                                        Clipboard.setData(ClipboardData(text: room.inviteLink));
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Room code copied: ${room.roomId}'),
+                                            behavior: SnackBarBehavior.floating,
+                                            backgroundColor: GKColors.surfaceElevated,
+                                          ),
+                                        );
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: GKColors.surfaceElevated,
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(CupertinoIcons.link, size: 13, color: GKColors.accent),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              room.roomId,
+                                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white, letterSpacing: 1),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${room.video.formattedDuration} • ${room.video.sourceType.name.toUpperCase()}',
-                                      style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: GKColors.surfaceElevated,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        room.capacity == RoomCapacity.unlimited
+                                            ? 'Capacity: Unlimited'
+                                            : '${room.memberCount}/${room.capacity.maxCount} Viewers',
+                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: GKColors.accentGold),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -289,50 +276,144 @@ class _WaitingRoomScreenState extends ConsumerState<WaitingRoomScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 24),
 
-                        // In-room Pre-show Chat
-                        Text('Pre-show Chat', style: theme.textTheme.titleSmall?.copyWith(color: AppColors.textSecondary)),
-                        const SizedBox(height: 8),
+                        // Section 1: Audience in Waiting Room
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4, bottom: 8),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'VIEWERS CONNECTED (${room.memberCount})',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
+                                  color: GKColors.textSecondary,
+                                ),
+                              ),
+                              if (isHost && !room.isFull)
+                                GestureDetector(
+                                  onTap: () {
+                                    HapticFeedback.lightImpact();
+                                    ref.read(cinemaServiceProvider).addCloudBotParticipants(room.roomId, count: 2);
+                                  },
+                                  child: const Text(
+                                    '+ Add Bots',
+                                    style: TextStyle(fontSize: 12, color: GKColors.accent, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+
+                        Container(
+                          decoration: BoxDecoration(
+                            color: GKColors.surface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: GKColors.borderSubtle, width: 0.5),
+                          ),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: room.members.length,
+                            separatorBuilder: (_, _) => const Padding(
+                              padding: EdgeInsets.only(left: 64),
+                              child: Divider(color: GKColors.separator, height: 1),
+                            ),
+                            itemBuilder: (context, idx) {
+                              final member = room.members[idx];
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                child: Row(
+                                  children: [
+                                    UserAvatar(name: member.name, photoUrl: member.photoUrl, radius: 18),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        member.name,
+                                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: Colors.white),
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: member.isHost ? GKColors.primary.withValues(alpha: 0.15) : GKColors.surfaceElevated,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        member.isHost ? 'Host' : 'Viewer',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: member.isHost ? GKColors.primary : GKColors.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+
+                        // Section 2: In-Room Pre-Show Chat
+                        const Padding(
+                          padding: EdgeInsets.only(left: 4, bottom: 8),
+                          child: Text(
+                            'PRE-SHOW CHAT',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
+                              color: GKColors.textSecondary,
+                            ),
+                          ),
+                        ),
+
                         Container(
                           height: 180,
-                          padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: AppColors.borderSubtle),
+                            color: GKColors.surface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: GKColors.borderSubtle, width: 0.5),
                           ),
                           child: chatAsync.when(
                             data: (messages) {
                               if (messages.isEmpty) {
                                 return const Center(
-                                  child: Text('Say hello before the show begins! 👋', style: TextStyle(color: AppColors.textMuted)),
+                                  child: Text('Say hello before screening begins 👋', style: TextStyle(color: GKColors.textSecondary, fontSize: 13)),
                                 );
                               }
                               return ListView.builder(
                                 reverse: true,
+                                padding: const EdgeInsets.all(12),
                                 itemCount: messages.length,
                                 itemBuilder: (context, index) {
                                   final msg = messages[messages.length - 1 - index];
                                   final isMe = msg.senderId == currentUser.id;
+
                                   return Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 4),
+                                    padding: const EdgeInsets.symmetric(vertical: 3),
                                     child: Row(
                                       mainAxisAlignment: isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
                                       children: [
-                                        if (!isMe)
-                                          Text(
-                                            '${msg.senderName}: ',
-                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.accentGold),
-                                          ),
+                                        if (!isMe) ...[
+                                          Text('${msg.senderName}: ', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: GKColors.accentGold)),
+                                        ],
                                         Flexible(
                                           child: Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                                             decoration: BoxDecoration(
-                                              color: isMe ? AppColors.primaryRed : AppColors.surfaceElevated,
-                                              borderRadius: BorderRadius.circular(10),
+                                              color: isMe ? GKColors.primary : GKColors.surfaceElevated,
+                                              borderRadius: BorderRadius.circular(14),
                                             ),
-                                            child: Text(msg.message, style: const TextStyle(fontSize: 13, color: Colors.white)),
+                                            child: Text(
+                                              msg.message,
+                                              style: const TextStyle(fontSize: 13, color: Colors.white),
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -341,79 +422,99 @@ class _WaitingRoomScreenState extends ConsumerState<WaitingRoomScreen> {
                                 },
                               );
                             },
-                            loading: () => const Center(child: CircularProgressIndicator()),
+                            loading: () => const Center(child: CupertinoActivityIndicator()),
                             error: (_, _) => const SizedBox.shrink(),
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _chatInputController,
-                                onSubmitted: (_) => _sendChat(),
-                                decoration: InputDecoration(
-                                  hintText: 'Type a message...',
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(20)),
+                        const SizedBox(height: 10),
+
+                        // Chat Input Bar (iOS Capsule)
+                        Container(
+                          decoration: BoxDecoration(
+                            color: GKColors.surface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: GKColors.borderSubtle, width: 0.5),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _chatInputController,
+                                  style: const TextStyle(fontSize: 14, color: Colors.white),
+                                  decoration: const InputDecoration(
+                                    hintText: 'iMessage party chat...',
+                                    hintStyle: TextStyle(fontSize: 13, color: GKColors.textSecondary),
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    contentPadding: EdgeInsets.zero,
+                                    fillColor: Colors.transparent,
+                                    filled: false,
+                                  ),
+                                  onSubmitted: (_) => _sendChat(),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              onPressed: _sendChat,
-                              style: IconButton.styleFrom(backgroundColor: AppColors.primaryRed),
-                              icon: const Icon(Icons.send_rounded, size: 18, color: Colors.white),
-                            ),
-                          ],
+                              GestureDetector(
+                                onTap: _sendChat,
+                                child: Container(
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: const BoxDecoration(
+                                    color: GKColors.primary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(CupertinoIcons.arrow_up, size: 14, color: Colors.white),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(height: 16),
                       ],
                     ),
                   ),
                 ),
 
-                // Bottom Action: START button for host, or status for guest
+                // Bottom Action Bar: Host "Start Cinema" or Viewer "Waiting"
                 Container(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                   decoration: const BoxDecoration(
-                    color: AppColors.surface,
-                    border: Border(top: BorderSide(color: AppColors.borderSubtle)),
+                    color: GKColors.surface,
+                    border: Border(top: BorderSide(color: Color(0x33545458), width: 0.5)),
                   ),
                   child: isHost
-                      ? ElevatedButton(
-                          onPressed: _startMovie,
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            backgroundColor: AppColors.primaryRed,
-                          ),
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.play_arrow_rounded, size: 28),
-                              SizedBox(width: 8),
-                              Text('START CINEMA', style: TextStyle(fontSize: 16, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
-                            ],
+                      ? SizedBox(
+                          height: 50,
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: GKColors.primary,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            onPressed: _startMovie,
+                            icon: const Icon(CupertinoIcons.play_arrow_solid, size: 18),
+                            label: const Text(
+                              'Start Movie Screening',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.2),
+                            ),
                           ),
                         )
                       : Container(
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           decoration: BoxDecoration(
-                            color: AppColors.surfaceElevated,
-                            borderRadius: BorderRadius.circular(12),
+                            color: GKColors.surfaceElevated,
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           child: const Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accentGold),
-                              ),
-                              SizedBox(width: 12),
+                              CupertinoActivityIndicator(color: GKColors.accentGold),
+                              SizedBox(width: 10),
                               Text(
-                                'Waiting for host to start the movie...',
-                                style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.accentGold),
+                                'Waiting for host to start screening...',
+                                style: TextStyle(fontWeight: FontWeight.w600, color: GKColors.accentGold, fontSize: 13),
                               ),
                             ],
                           ),
@@ -423,8 +524,8 @@ class _WaitingRoomScreenState extends ConsumerState<WaitingRoomScreen> {
             ),
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Error: $err')),
+        loading: () => const Center(child: CupertinoActivityIndicator(color: GKColors.primary)),
+        error: (err, _) => Center(child: Text('Error: $err', style: const TextStyle(color: GKColors.error))),
       ),
     );
   }

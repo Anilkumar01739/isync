@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/models/models.dart';
@@ -6,38 +8,46 @@ import '../../../core/providers/cinema_providers.dart';
 import 'waiting_room_screen.dart';
 
 class JoinRoomScreen extends ConsumerStatefulWidget {
-  final String? initialCode;
+  final String? initialLink;
 
-  const JoinRoomScreen({super.key, this.initialCode});
+  const JoinRoomScreen({super.key, String? initialLink, String? initialCode})
+      : initialLink = initialLink ?? initialCode;
 
   @override
   ConsumerState<JoinRoomScreen> createState() => _JoinRoomScreenState();
 }
 
 class _JoinRoomScreenState extends ConsumerState<JoinRoomScreen> {
-  late final TextEditingController _codeController;
+  late final TextEditingController _linkController;
   bool _isJoining = false;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    _codeController = TextEditingController(text: widget.initialCode ?? '');
+    _linkController = TextEditingController(text: widget.initialLink ?? '');
+    if (widget.initialLink != null && widget.initialLink!.trim().isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _handleJoin(widget.initialLink!);
+      });
+    }
   }
 
   @override
   void dispose() {
-    _codeController.dispose();
+    _linkController.dispose();
     super.dispose();
   }
 
-  Future<void> _handleJoin(String code) async {
-    final cleanCode = code.trim().toUpperCase();
-    if (cleanCode.isEmpty) {
-      setState(() => _errorMessage = 'Please enter a 6-character room code');
+  Future<void> _handleJoin(String input) async {
+    final cleanCode = ref.read(cinemaServiceProvider).extractRoomCode(input);
+    final target = cleanCode.isNotEmpty ? cleanCode : input.trim();
+    if (target.isEmpty) {
+      setState(() => _errorMessage = 'Please enter a valid cinema room code or invite link');
       return;
     }
 
+    HapticFeedback.lightImpact();
     setState(() {
       _isJoining = true;
       _errorMessage = null;
@@ -45,11 +55,11 @@ class _JoinRoomScreenState extends ConsumerState<JoinRoomScreen> {
 
     try {
       final service = ref.read(cinemaServiceProvider);
-      final room = await service.joinRoom(cleanCode);
+      final room = await service.joinRoom(target);
 
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
+        CupertinoPageRoute(
           builder: (_) => WaitingRoomScreen(roomId: room.roomId),
         ),
       );
@@ -64,212 +74,310 @@ class _JoinRoomScreenState extends ConsumerState<JoinRoomScreen> {
     }
   }
 
+  Future<void> _pasteFromClipboard() async {
+    HapticFeedback.selectionClick();
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      if (data != null && data.text != null && data.text!.isNotEmpty) {
+        _linkController.text = data.text!;
+        _handleJoin(data.text!);
+      }
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final allRoomsAsync = ref.watch(allRoomsProvider);
 
     return Scaffold(
+      backgroundColor: GKColors.background,
       appBar: AppBar(
-        title: const Text('Join Cinema Room'),
+        title: const Text('Join Cinema Party'),
+        leading: Navigator.of(context).canPop()
+            ? IconButton(
+                icon: const Icon(CupertinoIcons.chevron_back, color: GKColors.primary),
+                onPressed: () => Navigator.of(context).pop(),
+              )
+            : null,
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // iOS Inset Group: Invite Code Field
+            Container(
+              decoration: BoxDecoration(
+                color: GKColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: GKColors.borderSubtle, width: 0.5),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                children: [
+                  const Icon(CupertinoIcons.link, color: GKColors.textSecondary, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _linkController,
+                      style: const TextStyle(fontSize: 15, color: Colors.white),
+                      decoration: const InputDecoration(
+                        hintText: 'Enter room code or paste link...',
+                        hintStyle: TextStyle(fontSize: 14, color: GKColors.textSecondary),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
+                        fillColor: Colors.transparent,
+                        filled: false,
+                      ),
+                      onSubmitted: (val) => _handleJoin(val),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: _pasteFromClipboard,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: GKColors.surfaceElevated,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'Paste',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: GKColors.accent,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 12),
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceElevated,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.accentGold.withValues(alpha: 0.4)),
-                ),
-                child: const Icon(
-                  Icons.vpn_key_rounded,
-                  size: 38,
-                  color: AppColors.accentGold,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Join Cinema Room',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Enter the private 6-character room code to join',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 28),
 
-            // Room Code Input
-            TextFormField(
-              controller: _codeController,
-              textAlign: TextAlign.center,
-              textCapitalization: TextCapitalization.characters,
-              maxLength: 6,
-              style: theme.textTheme.displayMedium?.copyWith(
-                color: AppColors.primaryRed,
-                letterSpacing: 8,
-                fontWeight: FontWeight.bold,
-              ),
-              decoration: InputDecoration(
-                hintText: 'GK8X29',
-                hintStyle: TextStyle(
-                  color: AppColors.textMuted.withValues(alpha: 0.4),
-                  letterSpacing: 8,
-                ),
-                counterText: '',
-                contentPadding: const EdgeInsets.symmetric(vertical: 20),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Capacity / Error Banner (PRD Section 11)
+            // Error Banner
             if (_errorMessage != null) ...[
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: 0.12),
+                  color: GKColors.error.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.error.withValues(alpha: 0.5)),
+                  border: Border.all(color: GKColors.error.withValues(alpha: 0.3)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 24),
-                    const SizedBox(width: 12),
+                    const Icon(CupertinoIcons.exclamationmark_circle_fill, color: GKColors.error, size: 18),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         _errorMessage!,
-                        style: const TextStyle(
-                          color: AppColors.error,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
+                        style: const TextStyle(color: GKColors.error, fontSize: 13, fontWeight: FontWeight.w500),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
             ],
 
-            // Join Button
-            ElevatedButton(
-              onPressed: _isJoining ? null : () => _handleJoin(_codeController.text),
-              style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-              child: _isJoining
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text('JOIN ROOM', style: TextStyle(letterSpacing: 1.2)),
+            // Prominent iOS Action Button
+            SizedBox(
+              height: 48,
+              child: ElevatedButton(
+                onPressed: _isJoining ? null : () => _handleJoin(_linkController.text),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: GKColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                child: _isJoining
+                    ? const CupertinoActivityIndicator(color: Colors.white)
+                    : const Text(
+                        'Connect to Screening',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: -0.2),
+                      ),
+              ),
             ),
-            const SizedBox(height: 36),
+            const SizedBox(height: 32),
 
-            // Live Available Rooms Quick Picker
-            Text(
-              'Active Rooms Nearby',
-              style: theme.textTheme.titleSmall?.copyWith(color: AppColors.textSecondary),
+            // Live Active Cinema Rooms Section
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: GKColors.success,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'ACTIVE CINEMA PARTIES',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: GKColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                IconButton(
+                  icon: const Icon(CupertinoIcons.arrow_2_circlepath, color: GKColors.accent, size: 18),
+                  tooltip: 'Sync Parties',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    ref.read(cinemaServiceProvider).refreshActiveRooms();
+                  },
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
+
             allRoomsAsync.when(
+              loading: () => const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24.0),
+                  child: CupertinoActivityIndicator(color: GKColors.primary),
+                ),
+              ),
+              error: (err, _) => Text('Error loading rooms: $err', style: const TextStyle(color: GKColors.error)),
               data: (rooms) {
                 final openRooms = rooms.where((r) => r.status != RoomStatus.ended).toList();
                 if (openRooms.isEmpty) {
-                  return const Text('No active rooms found', style: TextStyle(color: AppColors.textMuted));
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                    decoration: BoxDecoration(
+                      color: GKColors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: GKColors.borderSubtle, width: 0.5),
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: GKColors.surfaceElevated,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(CupertinoIcons.person_2, size: 28, color: GKColors.textSecondary),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text('No rooms you host', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: Colors.white)),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Create a party above or join with an invite code.',
+                          style: TextStyle(color: GKColors.textSecondary, fontSize: 13),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  );
                 }
-                return Column(
-                  children: openRooms.map((room) {
-                    final isFull = room.isFull;
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.borderSubtle),
-                      ),
-                      child: Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: SizedBox(
-                              width: 60,
-                              height: 40,
-                              child: Image.network(
-                                room.video.thumbnail,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => Container(color: AppColors.surfaceLight),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(room.roomName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Code: ${room.roomId} • Host: ${room.hostName}',
-                                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
+
+                return Container(
+                  decoration: BoxDecoration(
+                    color: GKColors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: GKColors.borderSubtle, width: 0.5),
+                  ),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: openRooms.length,
+                    separatorBuilder: (_, _) => const Padding(
+                      padding: EdgeInsets.only(left: 88),
+                      child: Divider(color: GKColors.separator, height: 1),
+                    ),
+                    itemBuilder: (context, index) {
+                      final room = openRooms[index];
+                      final isFull = room.isFull;
+
+                      return InkWell(
+                        onTap: () => _handleJoin(room.roomId),
+                        borderRadius: BorderRadius.vertical(
+                          top: index == 0 ? const Radius.circular(16) : Radius.zero,
+                          bottom: index == openRooms.length - 1 ? const Radius.circular(16) : Radius.zero,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Row(
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: isFull ? AppColors.error.withValues(alpha: 0.2) : AppColors.success.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  room.capacity == RoomCapacity.unlimited
-                                      ? '${room.memberCount} / ∞'
-                                      : '${room.memberCount} / ${room.capacity.maxCount}',
-                                  style: TextStyle(
-                                    color: isFull ? AppColors.error : AppColors.success,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: SizedBox(
+                                  width: 68,
+                                  height: 48,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Image.network(
+                                        room.video.thumbnail,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, _, _) => Container(color: GKColors.surfaceElevated),
+                                      ),
+                                      Container(
+                                        color: Colors.black26,
+                                        child: const Center(
+                                          child: Icon(CupertinoIcons.play_circle_fill, color: Colors.white, size: 20),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              InkWell(
-                                onTap: () {
-                                  _codeController.text = room.roomId;
-                                  _handleJoin(room.roomId);
-                                },
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      room.roomName,
+                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: Colors.white),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Host: ${room.hostName} • ${room.memberCount} watching',
+                                      style: const TextStyle(fontSize: 12, color: GKColors.textSecondary),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: isFull ? GKColors.surfaceElevated : GKColors.primary,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
                                 child: Text(
-                                  isFull ? 'Room Full' : 'Quick Join',
+                                  isFull ? 'Full' : 'Join',
                                   style: TextStyle(
+                                    color: isFull ? GKColors.textSecondary : Colors.white,
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 12,
-                                    color: isFull ? AppColors.textMuted : AppColors.primaryRed,
-                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    );
-                  }).toList(),
+                        ),
+                      );
+                    },
+                  ),
                 );
               },
-              loading: () => const SizedBox.shrink(),
-              error: (_, _) => const SizedBox.shrink(),
             ),
           ],
         ),

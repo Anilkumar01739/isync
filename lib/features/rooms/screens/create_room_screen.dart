@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/models/models.dart';
@@ -32,6 +34,7 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
   }
 
   Future<void> _handleCreateRoom() async {
+    HapticFeedback.lightImpact();
     setState(() => _isCreating = true);
     try {
       final service = ref.read(cinemaServiceProvider);
@@ -43,12 +46,12 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
 
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => RoomCreatedScreen(room: room)),
+        CupertinoPageRoute(builder: (_) => RoomCreatedScreen(room: room)),
       );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to create room: $e'), backgroundColor: AppColors.error),
+          SnackBar(content: Text('Failed to create room: $e'), backgroundColor: GKColors.error),
         );
       }
     } finally {
@@ -56,42 +59,238 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
     }
   }
 
-  Widget _buildCapacityOption(RoomCapacity capacity, String subtitle, IconData icon) {
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: GKColors.background,
+      appBar: AppBar(
+        title: const Text('New Screening'),
+        leading: IconButton(
+          icon: const Icon(CupertinoIcons.chevron_back, color: GKColors.primary),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ),
+      body: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Selected Video Preview Card (iOS Style)
+            Container(
+              decoration: BoxDecoration(
+                color: GKColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: GKColors.borderSubtle, width: 0.5),
+              ),
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      width: 80,
+                      height: 56,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (widget.selectedVideo.thumbnail.isNotEmpty)
+                            Image.network(
+                              widget.selectedVideo.thumbnail,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Container(color: GKColors.surfaceElevated),
+                            )
+                          else
+                            Container(
+                              color: const Color(0xFF0F9D58).withValues(alpha: 0.2),
+                              child: const Center(
+                                child: Icon(CupertinoIcons.cloud_fill, color: Color(0xFF34A853), size: 24),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.selectedVideo.title,
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: Colors.white),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${widget.selectedVideo.formattedDuration} • ${widget.selectedVideo.formattedSize}',
+                          style: const TextStyle(fontSize: 12, color: GKColors.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Section 1: Room Title
+            const Padding(
+              padding: EdgeInsets.only(left: 4, bottom: 8),
+              child: Text(
+                'SCREENING TITLE',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: GKColors.textSecondary,
+                ),
+              ),
+            ),
+            Container(
+              decoration: BoxDecoration(
+                color: GKColors.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: GKColors.borderSubtle, width: 0.5),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              child: TextField(
+                controller: _roomNameController,
+                style: const TextStyle(fontSize: 15, color: Colors.white),
+                decoration: InputDecoration(
+                  hintText: 'Cinema Room Name',
+                  hintStyle: const TextStyle(fontSize: 14, color: GKColors.textSecondary),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  fillColor: Colors.transparent,
+                  filled: false,
+                  suffixIcon: _roomNameController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(CupertinoIcons.clear_circled_solid, color: GKColors.textSecondary, size: 18),
+                          onPressed: () => setState(() => _roomNameController.clear()),
+                        )
+                      : null,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Section 2: Viewer Capacity
+            const Padding(
+              padding: EdgeInsets.only(left: 4, bottom: 8),
+              child: Text(
+                'VIEWER CAPACITY',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: GKColors.textSecondary,
+                ),
+              ),
+            ),
+            Container(
+              decoration: BoxDecoration(
+                color: GKColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: GKColors.borderSubtle, width: 0.5),
+              ),
+              child: Column(
+                children: [
+                  _buildCapacityRow(
+                    capacity: RoomCapacity.two,
+                    title: '2 Viewers',
+                    subtitle: 'Private Couple Screening',
+                    icon: CupertinoIcons.heart_fill,
+                    isFirst: true,
+                  ),
+                  const Divider(color: GKColors.separator, height: 1, indent: 56),
+                  _buildCapacityRow(
+                    capacity: RoomCapacity.three,
+                    title: '3 Viewers',
+                    subtitle: 'Trio Watch Party',
+                    icon: CupertinoIcons.person_3_fill,
+                  ),
+                  const Divider(color: GKColors.separator, height: 1, indent: 56),
+                  _buildCapacityRow(
+                    capacity: RoomCapacity.five,
+                    title: '5 Viewers',
+                    subtitle: 'Friends Squad',
+                    icon: CupertinoIcons.person_2_alt,
+                  ),
+                  const Divider(color: GKColors.separator, height: 1, indent: 56),
+                  _buildCapacityRow(
+                    capacity: RoomCapacity.unlimited,
+                    title: 'Unlimited',
+                    subtitle: 'Open Screening Party',
+                    icon: CupertinoIcons.infinite,
+                    isLast: true,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 32),
+
+            // Submit Button
+            SizedBox(
+              height: 50,
+              child: ElevatedButton(
+                onPressed: _isCreating ? null : _handleCreateRoom,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: GKColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                child: _isCreating
+                    ? const CupertinoActivityIndicator(color: Colors.white)
+                    : const Text(
+                        'Create Cinema Room',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.2),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCapacityRow({
+    required RoomCapacity capacity,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    bool isFirst = false,
+    bool isLast = false,
+  }) {
     final isSelected = _selectedCapacity == capacity;
 
     return InkWell(
-      onTap: () => setState(() => _selectedCapacity = capacity),
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.surfaceElevated : AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? AppColors.primaryRed : AppColors.borderSubtle,
-            width: isSelected ? 1.8 : 1,
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: AppColors.primaryRed.withValues(alpha: 0.2),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => _selectedCapacity = capacity);
+      },
+      borderRadius: BorderRadius.vertical(
+        top: isFirst ? const Radius.circular(16) : Radius.zero,
+        bottom: isLast ? const Radius.circular(16) : Radius.zero,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: isSelected ? AppColors.primaryRed.withValues(alpha: 0.15) : AppColors.surfaceLight,
-                shape: BoxShape.circle,
+                color: isSelected ? GKColors.primary.withValues(alpha: 0.15) : GKColors.surfaceElevated,
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 icon,
-                color: isSelected ? AppColors.primaryRed : AppColors.textSecondary,
+                color: isSelected ? GKColors.primary : GKColors.textSecondary,
                 size: 20,
               ),
             ),
@@ -101,191 +300,24 @@ class _CreateRoomScreenState extends ConsumerState<CreateRoomScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    capacity.label,
+                    title,
                     style: TextStyle(
-                      fontWeight: FontWeight.bold,
                       fontSize: 15,
-                      color: isSelected ? Colors.white : AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                      color: isSelected ? Colors.white : GKColors.textSecondary,
                     ),
                   ),
-                  const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                    style: const TextStyle(fontSize: 12, color: GKColors.textSecondary),
                   ),
                 ],
               ),
             ),
             if (isSelected)
-              const Icon(Icons.check_circle_rounded, color: AppColors.primaryRed, size: 22),
-          ],
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Create Cinema Room'),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Selected Video Summary Card
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.borderSubtle),
-              ),
-              child: Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: SizedBox(
-                      width: 110,
-                      height: 65,
-                      child: Image.network(
-                        widget.selectedVideo.thumbnail,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => Container(
-                          color: AppColors.surfaceLight,
-                          child: const Icon(Icons.movie, color: AppColors.textMuted),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: widget.selectedVideo.sourceType == VideoSourceType.youtube
-                                ? const Color(0xFFFF0000).withValues(alpha: 0.2)
-                                : AppColors.primaryRed.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            widget.selectedVideo.sourceType == VideoSourceType.youtube ? 'YOUTUBE' : 'UPLOADED VIDEO',
-                            style: const TextStyle(
-                              color: AppColors.primaryRed,
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          widget.selectedVideo.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Room Name Input
-            Text('Room Name', style: theme.textTheme.titleSmall?.copyWith(color: AppColors.textSecondary)),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _roomNameController,
-              decoration: const InputDecoration(
-                hintText: 'e.g. Movie Night, Sci-Fi Friday',
-                prefixIcon: Icon(Icons.meeting_room_outlined, color: AppColors.textMuted),
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Maximum People Selector (PRD Section 9 & 20)
-            Row(
-              children: [
-                Text('Maximum People', style: theme.textTheme.titleSmall?.copyWith(color: AppColors.textSecondary)),
-                const SizedBox(width: 6),
-                const Tooltip(
-                  message: 'Enforces room capacity limit strictly during join',
-                  child: Icon(Icons.info_outline, size: 16, color: AppColors.textMuted),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _buildCapacityOption(
-              RoomCapacity.two,
-              'Intimate watch party (2 viewers max)',
-              Icons.people_outline_rounded,
-            ),
-            const SizedBox(height: 10),
-            _buildCapacityOption(
-              RoomCapacity.three,
-              'Small private group (3 viewers max)',
-              Icons.group_outlined,
-            ),
-            const SizedBox(height: 10),
-            _buildCapacityOption(
-              RoomCapacity.unlimited,
-              'Open watch room (No participant limit)',
-              Icons.groups_rounded,
-            ),
-            const SizedBox(height: 24),
-
-            // Privacy Setting
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.borderSubtle),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.lock_rounded, color: AppColors.accentGold, size: 20),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Private Cinema Room', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        Text('Only users with the room code can join', style: theme.textTheme.bodySmall),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Text('Private', style: TextStyle(color: AppColors.accentGold, fontSize: 11, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 32),
-
-            // Create Room CTA
-            ElevatedButton(
-              onPressed: _isCreating ? null : _handleCreateRoom,
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-              ),
-              child: _isCreating
-                  ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Text('CREATE CINEMA ROOM', style: TextStyle(letterSpacing: 1)),
-            ),
+              const Icon(CupertinoIcons.checkmark_alt_circle_fill, color: GKColors.primary, size: 22)
+            else
+              const Icon(CupertinoIcons.circle, color: GKColors.textSecondary, size: 20),
           ],
         ),
       ),

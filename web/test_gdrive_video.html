@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Test GDrive Video</title>
+</head>
+<body style="background: black; color: white;">
+  <h2>Test Google Drive Direct HTML5 Video</h2>
+  <input id="driveId" type="text" placeholder="Enter Drive File ID" style="width: 300px; padding: 8px;">
+  <button onclick="testPlay()">Test Play</button>
+  <div id="status" style="margin-top: 10px;"></div>
+  <video id="v" controls style="width: 640px; height: 360px; margin-top: 20px;" crossorigin="anonymous"></video>
+
+  <script>
+    function testPlay() {
+      const id = document.getElementById('driveId').value.trim();
+      const status = document.getElementById('status');
+      const v = document.getElementById('v');
+      
+      const directUrl = `https://drive.google.com/uc?export=download&id=${id}`;
+      const userContentUrl = `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`;
+      
+      status.innerText = 'Trying userContentUrl: ' + userContentUrl;
+      v.src = userContentUrl;
+      v.play().then(() => {
+        status.innerText = 'SUCCESS! Video is playing in native HTML5 <video>!';
+      }).catch(err => {
+        status.innerText = 'Error playing: ' + err.message + '. Trying directUrl...';
+        v.src = directUrl;
+        v.play().then(() => {
+          status.innerText = 'SUCCESS with directUrl!';
+        }).catch(err2 => {
+          status.innerText = 'Failed both: ' + err2.message;
+        });
+      });
+    }
+  </script>
+</body>
+</html>

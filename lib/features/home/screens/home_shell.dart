@@ -1,68 +1,106 @@
+import 'dart:ui';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/constants/app_colors.dart';
 import 'home_dashboard.dart';
-import '../../upload/screens/my_videos_screen.dart';
 import '../../rooms/screens/join_room_screen.dart';
-import '../../history/screens/history_screen.dart';
+import '../../upload/screens/my_videos_screen.dart';
 import '../../profile/screens/profile_screen.dart';
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  final int initialIndex;
+
+  const HomeShell({super.key, this.initialIndex = 0});
 
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _currentIndex = 0;
+  late int _currentIndex;
 
   final List<Widget> _screens = const [
     HomeDashboard(),
-    MyVideosScreen(),
     JoinRoomScreen(),
-    HistoryScreen(),
+    MyVideosScreen(),
     ProfileScreen(),
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex;
+  }
+
+  void _onTabTapped(int index) {
+    if (_currentIndex != index) {
+      HapticFeedback.selectionClick();
+      setState(() => _currentIndex = index);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: GKColors.background,
       body: IndexedStack(
         index: _currentIndex,
         children: _screens,
       ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: AppColors.borderSubtle, width: 1)),
+      bottomNavigationBar: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
+          child: Container(
+            decoration: const BoxDecoration(
+              color: GKColors.frostedBar,
+              border: Border(
+                top: BorderSide(color: Color(0x33545458), width: 0.5),
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SizedBox(
+                height: 52,
+                child: Row(
+                  children: [
+                    _buildNavItem(0, 'Cinema', CupertinoIcons.film, CupertinoIcons.film_fill),
+                    _buildNavItem(1, 'Rooms', CupertinoIcons.person_2, CupertinoIcons.person_2_fill),
+                    _buildNavItem(2, 'Library', CupertinoIcons.play_rectangle, CupertinoIcons.play_rectangle_fill),
+                    _buildNavItem(3, 'Profile', CupertinoIcons.person_crop_circle, CupertinoIcons.person_crop_circle_fill),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
-        child: BottomNavigationBar(
-          currentIndex: _currentIndex,
-          onTap: (index) => setState(() => _currentIndex = index),
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.home_outlined),
-              activeIcon: Icon(Icons.home_rounded),
-              label: 'Home',
+      ),
+    );
+  }
+
+  Widget _buildNavItem(int index, String label, IconData icon, IconData activeIcon) {
+    final isSelected = _currentIndex == index;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _onTabTapped(index),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              isSelected ? activeIcon : icon,
+              size: 22,
+              color: isSelected ? GKColors.primary : GKColors.textSecondary,
             ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.video_library_outlined),
-              activeIcon: Icon(Icons.video_library_rounded),
-              label: 'My Videos',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.meeting_room_outlined),
-              activeIcon: Icon(Icons.meeting_room_rounded),
-              label: 'Rooms',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.history_rounded),
-              activeIcon: Icon(Icons.history_rounded),
-              label: 'History',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline_rounded),
-              activeIcon: Icon(Icons.person_rounded),
-              label: 'Profile',
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                color: isSelected ? GKColors.primary : GKColors.textSecondary,
+                letterSpacing: -0.2,
+              ),
             ),
           ],
         ),

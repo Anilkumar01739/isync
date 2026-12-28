@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -10,185 +11,205 @@ class RoomCreatedScreen extends StatelessWidget {
 
   const RoomCreatedScreen({super.key, required this.room});
 
-  void _copyCode(BuildContext context) {
-    Clipboard.setData(ClipboardData(text: room.roomId));
+  void _copyLink(BuildContext context) {
+    HapticFeedback.lightImpact();
+    Clipboard.setData(ClipboardData(text: room.inviteLink));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Room code ${room.roomId} copied to clipboard!'),
-        backgroundColor: AppColors.success,
+        content: Text('Invite link copied: ${room.roomId}'),
+        backgroundColor: GKColors.surfaceElevated,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );
   }
 
   void _shareInvite() {
+    HapticFeedback.lightImpact();
     SharePlus.instance.share(
       ShareParams(
-        text: '🎬 Join my private cinema room in GK Cinema!\n\nRoom Name: ${room.roomName}\nRoom Code: ${room.roomId}\nMax Viewers: ${room.capacity.label}\n\nWatch together in sync on GK Cinema!',
-        subject: 'GK Cinema Room Invite: ${room.roomId}',
+        text: room.shareInvitationText,
+        subject: 'iSync Invite: ${room.roomName}',
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
+      backgroundColor: GKColors.background,
       appBar: AppBar(
         leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
+          icon: const Icon(CupertinoIcons.xmark_circle_fill, color: GKColors.textSecondary, size: 24),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(),
-              // Party Icon
+              // Apple Icon Emblem
               Center(
                 child: Container(
-                  padding: const EdgeInsets.all(20),
+                  width: 72,
+                  height: 72,
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceElevated,
+                    color: GKColors.primary.withValues(alpha: 0.15),
                     shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primaryRed.withValues(alpha: 0.3),
-                        blurRadius: 30,
-                        spreadRadius: 5,
-                      ),
-                    ],
                   ),
-                  child: const Text('🎉', style: TextStyle(fontSize: 44)),
+                  child: const Center(
+                    child: Icon(CupertinoIcons.sparkles, color: GKColors.primary, size: 36),
+                  ),
                 ),
               ),
-              const SizedBox(height: 20),
-              Text(
-                'Room Created!',
+              const SizedBox(height: 18),
+              const Text(
+                'Cinema Room Created',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.displayMedium,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                  letterSpacing: -0.5,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
                 room.roomName,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(color: AppColors.textSecondary),
+                style: const TextStyle(fontSize: 15, color: GKColors.textSecondary),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 28),
 
-              // Code Display Card (PRD Section 10)
+              // Room Code Card
               Container(
-                padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
+                padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: GKColors.surface,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.primaryRed.withValues(alpha: 0.4), width: 1.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primaryRed.withValues(alpha: 0.1),
-                      blurRadius: 15,
-                    ),
-                  ],
+                  border: Border.all(color: GKColors.borderSubtle, width: 0.5),
                 ),
                 child: Column(
                   children: [
                     const Text(
                       'ROOM CODE',
                       style: TextStyle(
-                        color: AppColors.textMuted,
-                        letterSpacing: 2,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                        color: GKColors.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Text(
                       room.roomId,
-                      style: theme.textTheme.displayLarge?.copyWith(
-                        color: AppColors.primaryRed,
-                        letterSpacing: 8,
-                        fontWeight: FontWeight.w900,
+                      style: const TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 4,
+                        color: Colors.white,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceElevated,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        room.capacity == RoomCapacity.unlimited
-                            ? 'Maximum Viewers: Unlimited'
-                            : 'Maximum Viewers: ${room.capacity.maxCount}',
-                        style: const TextStyle(
-                          color: AppColors.accentGold,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
+                    const SizedBox(height: 16),
+
+                    // Copy Link Field
+                    GestureDetector(
+                      onTap: () => _copyLink(context),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: GKColors.surfaceElevated,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(CupertinoIcons.link, color: GKColors.textSecondary, size: 16),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                room.inviteLink,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12, color: Colors.white70),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Icon(CupertinoIcons.doc_on_doc, color: GKColors.accent, size: 16),
+                          ],
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                'Share this code with your friends to watch together',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.textMuted),
-              ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
 
-              // Action Buttons: Copy Code & Share Invite
+              // Action Buttons: Copy & Share
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _copyCode(context),
-                      icon: const Icon(Icons.copy_rounded, size: 18),
-                      label: const Text('Copy Code'),
+                    child: SizedBox(
+                      height: 46,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: GKColors.border, width: 0.8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () => _copyLink(context),
+                        icon: const Icon(CupertinoIcons.doc_on_doc, size: 16, color: Colors.white),
+                        label: const Text('Copy Link', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _shareInvite,
-                      icon: const Icon(Icons.share_rounded, size: 18),
-                      label: const Text('Share Invite'),
+                    child: SizedBox(
+                      height: 46,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: GKColors.accent,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: _shareInvite,
+                        icon: const Icon(CupertinoIcons.share, size: 16),
+                        label: const Text('Share Invite', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      ),
                     ),
                   ),
                 ],
               ),
               const Spacer(),
 
-              // Go to Waiting Room
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.surfaceElevated,
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: AppColors.primaryRed),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-                onPressed: () {
-                  Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(
-                      builder: (_) => WaitingRoomScreen(roomId: room.roomId),
-                    ),
-                  );
-                },
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text('Enter Waiting Room', style: TextStyle(fontWeight: FontWeight.bold)),
-                    SizedBox(width: 8),
-                    Icon(Icons.arrow_forward_rounded, size: 18),
-                  ],
+              // Enter Waiting Room Button
+              SizedBox(
+                height: 50,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: GKColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    Navigator.of(context).pushReplacement(
+                      CupertinoPageRoute(
+                        builder: (_) => WaitingRoomScreen(roomId: room.roomId),
+                      ),
+                    );
+                  },
+                  child: const Text(
+                    'Enter Waiting Room',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.2),
+                  ),
                 ),
               ),
+              const SizedBox(height: 12),
             ],
           ),
         ),
